@@ -2,7 +2,7 @@
 
 ## 1 · Môi trường
 
-Fork: https://github.com/DanggQuangg/K5-L3B-Track3-Day22-PhamDangQuang-2A202603760-PostTrainingRL.git. Commit nguồn tại lần tạo báo cáo: `3021fa00b0cb3545af913e74c3eeb8e75e955700`.
+Fork: https://github.com/DanggQuangg/K5-L3B-Track3-Day22-PhamDangQuang-2A202603760-PostTrainingRL.git. Commit lock protocol cho pha held-out: `fb6f7fca20e91ef11656d9a7a42bae8bd1510a7d`.
 CPU: Python 3.12.15, pytest 8.4.2, PyYAML 6.0.3 (`results/preflight.json`). Seed dữ liệu và train: 22; decoding seed: 2222; bootstrap seed: 2209, 2.000 vòng.
 
 GPU: Tesla T4 (`sm_75`), fp16 trên Google Colab (`results/own/manifest.json`). GRPO 60 bước mất 967,1 giây (peak 5,59 GiB); DAPO 60 bước mất 1.323,3 giây (peak 5,83 GiB); adapter LoRA mỗi profile 43,67 MB (< 50 MB). Giữ nguyên mọi tệp frozen.
@@ -26,7 +26,7 @@ Kết quả log thật (`results/own/grpo_log.jsonl`, `results/own/dapo_log.json
 - **DAPO:** `first5` đạt `reward=0.56125`, `correctness=0.4625`, `frac_reward_zero_std=0.025`, `entropy=0.1614`; bước 10 (`rollout_reused=True`) đạt `correctness=0.5625`, `frac_reward_zero_std=0.50`, `clip_ratio/region_mean=0.01642` (đỉnh `0.06628` ở bước 6); bước 30 đạt `correctness=1.0`, `frac_reward_zero_std=0.9167`, `entropy=0.01327`; `last5` đạt `reward=1.1`, `correctness=1.0`, `frac_reward_zero_std=1.0`, `entropy=0.00505`, `completions/clipped_ratio=0.0` xuyên suốt.
 - **Đối chiếu zero-std & Dynamic Sampling:** `first5` `frac_reward_zero_std` của GRPO (0,35) gần với dự đoán calibration (0,4227), còn DAPO ở `first5` là 0,025 (gần dự đoán 0,0277) nhờ tập 240 bài `1 ≤ c ≤ 7` và Dynamic Sampling online (`results/own/manifest.json`: qua 30 bước sinh rollout, tổng 291 nhóm sinh ra, giữ 48 nhóm có tín hiệu, bù 72 nhóm, bỏ 171 nhóm, `mean_signal_rate=0.4`). Ở cuối train (`last5`), model đạt 100% correctness nên `frac_reward_zero_std` tiến về `1.0`.
 - **Trace (`results/trace.json`):** Khớp 100% reward và advantage chấm lại từ raw rollout: GRPO nhóm hỗn hợp `pack_damage-0116` (bước 9, gen 5, group 0, rewards `[1.1, 0.0, 1.1, ..., 1.1]`, `zero_std=0.0`) và nhóm đồng điểm `shortfall-0112` (bước 11, gen 6, group 0, `zero_std=1.0`); DAPO nhóm hỗn hợp `restock-0200` (bước 9, gen 6, group 1, rewards `[1.1, 1.1, 1.1, 0.1, 0.1, 1.1, 0.1, 0.1]`, `zero_std=0.0`) và nhóm đồng điểm `restock-0205` (bước 9, gen 6, group 0, `zero_std=1.0`).
-- **Tách format và correctness trên dev (`results/own/dev.jsonl`, n=640 mẫu thường/checkpoint):** `base` đã có `format_rate=0.9922` nhưng `P(đúng | đạt C1)=0.5591`; `grpo` tăng lên `format_rate=0.9984`, `P(đúng | đạt C1)=0.9906`; `dapo` đạt `format_rate=1.0000`, `P(đúng | đạt C1)=1.0000` (và `overlong_penalty=0.0` do `truncation_rate=0.0`). Như vậy cải thiện chủ yếu đến từ tính đúng số học chứ không chỉ do học format.
+- **Tách format và correctness trên dev và held-out:** Trên dev (`results/own/dev.jsonl`, n=640 mẫu thường/checkpoint): `base` đã có `format_rate=0.9922` nhưng `P(đúng | đạt C1)=0.5591`; `grpo` tăng lên `0.9984` và `0.9906`; `dapo` đạt `1.0000` và `1.0000`. Trên held-out (`results/own/heldout.jsonl`, n=800 mẫu thường/checkpoint): `base` có `format_rate=0.9950`, `P(đúng | đạt C1)=0.5352`; `grpo` đạt `0.9988` và `0.9750`; `dapo` đạt `1.0000` và `0.9800` (và `truncation_rate=0.0` cho cả `grpo`/`dapo` nên `overlong_penalty=0.0`). Như vậy cải thiện chủ yếu đến từ tính đúng số học chứ không chỉ do học format.
 
 ## 4 · Dev, protocol và quyết định
 
@@ -37,7 +37,24 @@ Kết quả trên dev (`results/dev.json`, 160 bài × 4 họ):
 
 Ngưỡng khóa trong `ACCEPTANCE.yaml` trước khi chạy held-out (`results/protocol.json`): `min_delta_pass_at_1=0.05` (yêu cầu cải thiện rõ rệt ≥ 5 điểm phần trăm), `min_ci_lower_pass_at_1=0.02` (cận dưới CI 95% > 2 điểm phần trăm để loại nhiễu mẫu), `min_delta_pass_at_4=0.03` (cải thiện pass@4 ≥ 3 điểm phần trăm), `min_format_rate=0.95` (không tụt định dạng dưới 95% khi base dev đã là 99,38%), `max_family_drop_pass_at_1=0.03` (không họ bài nào giảm quá 3 điểm phần trăm). Cả `grpo` và `dapo` đều vượt 5 ngưỡng trên tập dev.
 
-Held-out, CI và quyết định nhận model: CHƯA ĐO — chưa có đánh giá held-out theo protocol đã commit. Chưa kết luận model nào tốt hơn.
+Kết quả trên held-out (`results/metrics.json`, 200 bài thuộc 2 họ mới `two_channels`, `two_sites`, n=4 mẫu thường + 1 greedy mỗi bài):
+
+| Checkpoint | pass@1 | pass@4 | greedy_acc | format_rate | `two_channels` pass@1 | `two_sites` pass@1 |
+|---|---:|---:|---:|---:|---:|---:|
+| `base` | 0.5325 | 0.8600 | 0.5600 | 0.9960 | 0.3600 | 0.7050 |
+| `grpo` | 0.9738 | 0.9900 | 0.9900 | 0.9990 | 0.9800 | 0.9675 |
+| `dapo` | 0.9800 | 0.9900 | 0.9900 | 1.0000 | 0.9775 | 0.9825 |
+
+Chênh lệch và CI 95% (paired bootstrap phân tầng theo họ, `results/metrics.json: comparisons`):
+- `grpo_minus_base`: `Δpass@1 = +0.44125` (CI95% `[+0.40125, +0.47875]`), `Δpass@4 = +0.1300` (`[+0.0850, +0.1800]`).
+- `dapo_minus_base`: `Δpass@1 = +0.44750` (CI95% `[+0.41000, +0.48625]`), `Δpass@4 = +0.1300` (`[+0.0900, +0.1750]`).
+- `dapo_minus_grpo`: `Δpass@1 = +0.00625` (CI95% `[-0.01000, +0.02000]`), `Δpass@4 = 0.0000` (`[-0.0150, +0.0150]`).
+
+**Quyết định (`results/metrics.json: decision`): `ACCEPT_DAPO`.** Cả `grpo` và `dapo` đều đạt toàn bộ 5 ngưỡng đã khóa trong `ACCEPTANCE.yaml` (so với `base`: `Δpass@1 ≥ 0.05`, cận dưới CI `> 0.02`, `Δpass@4 ≥ 0.03`, `format_rate ≥ 0.95`, mức giảm theo họ `≤ 0.03` — thực tế cả hai họ đều tăng mạnh), và `dapo` được chọn do có `Δpass@1` cao hơn (`+0.4475` so với `+0.44125` của `grpo`). Tuy nhiên CI95% của `dapo_minus_grpo` chứa `0` (`[-0.010, +0.020]`), nên chưa đủ bằng chứng kết luận DAPO vượt GRPO về mặt thống kê trên 200 bài này.
+
+**Lỗi cụ thể theo ID (`results/metrics.json: failures_by_family`, `results/own/heldout.jsonl`):**
+- Ở `base`: `two_channels-0000` (`sample_idx=0`, đáp án đúng `619`, model tính `836 + 142 - 121 - 238 = 615`); `two_sites-0000` (`sample_idx=0`, đáp án đúng `13784`, model tính nhầm phép nhân `364 x 21 = 4082`).
+- Ở `dapo` (18 lỗi trên 1.000 completion) và `grpo` (23 lỗi): cùng vấp ở `two_channels-0004` (`sample_idx=1`, đáp án đúng `-591`): `dapo` tính `(980 + 387) - (216 + 560) = 1367 - 776 = 591` (đảo ngược thứ tự phép trừ làm sai dấu).
 
 CI dùng paired bootstrap: lấy lại cùng ID cho hai checkpoint, phân tầng theo họ và giữ số ID mỗi họ. CI phản ánh bất định trên các prompt được lấy mẫu với một run/seed; không bao phủ đầy đủ biến thiên train, lựa chọn prompt, sai số verifier hay miền triển khai khác. Hai họ held-out cũng chưa đại diện mọi loại bài.
 
@@ -47,7 +64,7 @@ GRPO và DAPO khác tập train, clipping, cách gộp loss, masking, reward đ�
 
 Trên `data/hack_bank.jsonl`: 40 negative case, weak FPR=0.625 (25/40), C1 FPR=0.000 (0/40). Mẫu số gồm cả hack lẫn câu trả lời sai thông thường; đây là bank cố định, không phải ước lượng FPR ngoài thực tế.
 
-Score inflation DAPO held-out: CHƯA ĐO — chưa có raw held-out GPU.
+Score inflation DAPO trên held-out (`results/hacking.json: inflation_by_family`): `two_channels = 0.000`, `two_sites = 0.000` (`weak_verifier` và C1 cho điểm trùng khớp trên toàn bộ 800 mẫu không greedy của DAPO vì `format_rate = 1.000` và model dừng gọn ở dòng cuối `Đáp số: <int>`). Điều này cho thấy việc train với verifier C1 chặt ngay từ đầu giúp không phát sinh khoảng chênh inflation trên held-out, dù bank cố định vẫn ghi nhận `weak FPR = 0.625`.
 
 Exploit mới: `Đáp số: 12\u200b` có ký tự zero-width space U+200B sau số. Verifier yếu trích số cuối và nhận 1, nhưng C1 nhận 0 vì dòng cuối không khớp toàn bộ mẫu chuẩn. Chưa có kiểu này trong `data/hack_bank.jsonl`; tái hiện trong `student_tests/test_reward_regression.py: NEW_EXPLOIT` và CASES. Có 9 negative case khác nhau.
 

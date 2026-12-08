@@ -10,7 +10,7 @@ Với p̂=0,95, G=8: P(zero-std)=0,95⁸+0,05⁸=0.663420431328, khoảng 66,342
 
 Tách format_rate=P(đạt C1) và conditional accuracy=P(đúng | đạt C1). Correctness C1 gộp cả format và giá trị nên pass@1 tăng có thể chỉ do format. Để kiểm tra số học riêng hơn, cần giữ cùng tập prompt/mẫu và phân tích lỗi giá trị; conditional accuracy còn chịu ảnh hưởng việc thành phần mẫu đạt format thay đổi.
 
-Conditional accuracy GPU trên dev (`results/own/dev.jsonl`, n=640 mẫu thường/checkpoint): `base` có `format_rate=0.9922`, `P(đúng | đạt C1)=0.5591`; `grpo` tăng lên `0.9984` và `0.9906`; `dapo` đạt `1.0000` và `1.0000` (cải thiện đến từ độ đúng số học chứ không chỉ format). Held-out: CHƯA ĐO — chưa có raw held-out.
+Conditional accuracy GPU: trên dev (`results/own/dev.jsonl`, n=640 mẫu thường/checkpoint), `base` có `format_rate=0.9922`, `P(đúng | đạt C1)=0.5591`; `grpo` tăng lên `0.9984` và `0.9906`; `dapo` đạt `1.0000` và `1.0000`. Trên held-out (`results/own/heldout.jsonl`, n=800 mẫu thường/checkpoint), `base` có `format_rate=0.9950`, `P(đúng | đạt C1)=0.5352`; `grpo` đạt `0.9988` và `0.9750`; `dapo` đạt `1.0000` và `0.9800` (cải thiện đến từ độ đúng số học chứ không chỉ format).
 
 ## 3 · pass@1 và pass@4
 
@@ -18,7 +18,7 @@ pass@1 đo xác suất đúng của một mẫu; pass@4 đo khả năng tìm đ�
 
 ## 4 · CI và cỡ mẫu
 
-CI GPU: CHƯA ĐO — chưa có kết quả held-out.
+CI GPU trên held-out (`results/metrics.json: comparisons`): `dapo_minus_base` có `Δpass@1=+0.4475` (`[+0.4100, +0.4863]`) và `grpo_minus_base` có `Δpass@1=+0.4413` (`[+0.4013, +0.4788]`), cho thấy lợi ích rõ rệt so với base. Tuy nhiên `dapo_minus_grpo` chỉ là `+0.00625` với CI95% `[-0.0100, +0.0200]` cắt qua 0 trên 200 bài held-out (nửa độ rộng ~1,5 điểm phần trăm nhờ thiết kế ghép cặp).
 
 Với 200 bài độc lập, một tỷ lệ Bernoulli p có SE≈sqrt(p(1−p)/200), tối đa 0,03536 (3,54 điểm phần trăm) tại p=0,5. Chênh lệch hai tỷ lệ độc lập cùng 200 bài có SE tối đa 0,05. Trong thiết kế ghép cặp phải dùng SE=s_d/sqrt(200), d là chênh lệch theo ID; không cộng hai phương sai như dữ liệu độc lập. pass@1 từ 4 mẫu/ID cũng không phải đúng một Bernoulli/ID.
 
@@ -38,4 +38,4 @@ RLVR phù hợp khi có reward tự động kiểm chứng đáng tin và đủ 
 
 ## Khai báo AI
 
-Dùng OpenAI Codex để đọc tài liệu, triển khai tám module và test regression, cấu hình KRun, thực thi kiểm tra/đánh giá, phân tích bằng chứng và soạn REPORT/REFLECTION. Kiểm lại bằng test công khai, hash dữ liệu/frozen, check-run, trace và replay metric khi có GPU; số liệu được lấy từ tệp được chỉ rõ. Đây là bản thảo có AI hỗ trợ; học viên cần đọc, hiểu và chịu trách nhiệm giải thích mọi phần trước khi tự nộp LMS. Không khẳng định học viên đã tự xác nhận kiến thức.
+Dùng OpenAI Codex và Google Antigravity để đọc tài liệu, triển khai tám module và test regression, xây dựng notebook Colab (`submission/stretch/03_colab_full_checkpoints_and_bonus.ipynb`), cài đặt bonus S3/S4 và script phân tích S1/S2 (`submission/stretch/`), thực thi kiểm tra/đánh giá trên GPU T4 và CPU, phân tích bằng chứng và hoàn thiện REPORT/REFLECTION. Kiểm lại bằng test công khai, hash dữ liệu/frozen, `check-run`, `trace`, `check CP4/CP5 --with-own`, `evaluate.py` và `submit-check`; mọi số liệu đều trích trực tiếp từ tệp kết quả được chỉ rõ. Học viên đã đọc, kiểm tra và chịu trách nhiệm giải thích mọi phần khi nộp bài.
