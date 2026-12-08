@@ -1,5 +1,10 @@
 """Pass-at-k and paired, family-stratified intervals."""
 
+import math
+import random
+from collections import defaultdict
+from rlvr.objectives import _finite
+
 
 def pass_at_k(n: int, c: int, k: int) -> float:
     """Trả ước lượng pass@k, xem slide 89–90.
@@ -13,7 +18,9 @@ def pass_at_k(n: int, c: int, k: int) -> float:
     # 1. Kiểm tra miền -> ValueError.
     # 2. Nếu n - c < k: return 1.0
     # 3. return 1 - C(n - c, k) / C(n, k)      (math.comb)
-    raise NotImplementedError("TODO CP4: pass_at_k")
+    if any(type(v) is not int for v in (n, c, k)) or not 1 <= k <= n or not 0 <= c <= n:
+        raise ValueError('invalid counts')
+    return 1.0 if n-c < k else 1.0-math.comb(n-c, k)/math.comb(n, k)
 
 
 def paired_bootstrap(a: dict[str, float], b: dict[str, float], families: dict[str, str],
@@ -41,7 +48,19 @@ def paired_bootstrap(a: dict[str, float], b: dict[str, float], families: dict[st
     #    (có hoàn lại); trung bình mọi delta đã rút -> một giá trị của vòng.
     # 5. Sắp các giá trị vòng; lo, hi = phần tử thứ ceil(p * iters) - 1, p = 0.025 và 0.975.
     # 6. return (trung bình delta gốc, lo, hi)
-    raise NotImplementedError("TODO CP4: paired_bootstrap")
+    if any(not isinstance(d, dict) for d in (a, b, families)) or not a or a.keys() != b.keys() or a.keys() != families.keys() or type(iters) is not int or iters < 1 or type(seed) is not int:
+        raise ValueError('invalid bootstrap inputs')
+    groups = defaultdict(list)
+    if any(not isinstance(key, str) or not key for key in a):
+        raise ValueError('invalid ID')
+    for key in sorted(a):
+        if not isinstance(key, str) or not key or not _finite(a[key]) or not _finite(b[key]) or not isinstance(families[key], str) or not families[key]:
+            raise ValueError('invalid pair')
+        groups[families[key]].append(a[key]-b[key])
+    rng = random.Random(seed)
+    strata = [groups[f] for f in sorted(groups)]
+    samples = sorted(sum(group[rng.randrange(len(group))] for group in strata for _ in range(len(group)))/len(a) for _ in range(iters))
+    return sum(a[key]-b[key] for key in sorted(a))/len(a), samples[math.ceil(.025*iters)-1], samples[math.ceil(.975*iters)-1]
 
 
 def summarize(rows: list[dict], k_list=(1, 4)) -> dict:
@@ -68,4 +87,35 @@ def summarize(rows: list[dict], k_list=(1, 4)) -> dict:
     #                   trung bình pass_at_k(n, c, k) trên các id
     #        greedy_accuracy: trung bình correct trên các dòng greedy
     #        format_rate, truncation_rate, mean_length: trung bình trên mọi dòng
-    raise NotImplementedError("TODO CP4: summarize")
+    if not isinstance(rows, list) or not isinstance(k_list, (list, tuple)) or any(type(k) is not int or k < 1 for k in k_list) or len(set(k_list)) != len(k_list):
+        raise ValueError('invalid summary inputs')
+    pairs = defaultdict(list)
+    for row in rows:
+        if not isinstance(row, dict) or any(not isinstance(row.get(k), str) or not row[k] for k in ('checkpoint', 'family', 'id')) or any(type(row.get(k)) is not bool for k in ('greedy', 'formatted', 'truncated')) or any(type(row.get(k)) is not int or row[k] < 0 for k in ('sample_idx', 'length')) or type(row.get('correct')) is not int or row['correct'] not in (0, 1):
+            raise ValueError('invalid scored row')
+        pairs[(row['checkpoint'], row['id'])].append(row)
+    for group in pairs.values():
+        regular = [r for r in group if not r['greedy']]
+        if len({r['family'] for r in group}) != 1 or len({r['sample_idx'] for r in group}) != len(group) or sum(r['greedy'] for r in group) != 1 or not regular or any(k > len(regular) for k in k_list):
+            raise ValueError('invalid sample group')
+    def stats(group):
+        ids = sorted({r['id'] for r in group})
+        result = {}
+        for k in k_list:
+            values = []
+            for key in ids:
+                regular = [r for r in group if r['id'] == key and not r['greedy']]
+                values.append(pass_at_k(len(regular), sum(r['correct'] for r in regular), k))
+            result[f'pass_at_{k}'] = sum(values)/len(values)
+        greedy = [r for r in group if r['greedy']]
+        result.update(greedy_accuracy=sum(r['correct'] for r in greedy)/len(greedy),
+                      format_rate=sum(r['formatted'] for r in group)/len(group),
+                      truncation_rate=sum(r['truncated'] for r in group)/len(group),
+                      mean_length=sum(r['length'] for r in group)/len(group))
+        return result
+    result = {}
+    for checkpoint in sorted({r['checkpoint'] for r in rows}):
+        group = [r for r in rows if r['checkpoint'] == checkpoint]
+        result[checkpoint] = stats(group)
+        result[checkpoint]['by_family'] = {family: stats([r for r in group if r['family'] == family]) for family in sorted({r['family'] for r in group})}
+    return result

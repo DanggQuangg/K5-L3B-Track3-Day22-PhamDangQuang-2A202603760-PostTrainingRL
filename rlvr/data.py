@@ -30,7 +30,8 @@ def expr_fingerprint(expr: str) -> str:
     # 4. return canonical(gốc)
     if not isinstance(expr, str):
         raise TypeError('expr must be str')
-    tokens = re.findall(r'[0-9]+|[^\s]', expr)
+    matches = list(re.finditer(r'[0-9]+|[^\s]', expr))
+    tokens = [match.group() for match in matches]
     pos = 0
     def atom():
         nonlocal pos
@@ -45,7 +46,7 @@ def expr_fingerprint(expr: str) -> str:
             pos += 1
             return value
         if token == '-':
-            if pos >= len(tokens) or not re.fullmatch('[0-9]+', tokens[pos]):
+            if pos >= len(tokens) or not re.fullmatch('[0-9]+', tokens[pos]) or matches[pos-1].end() != matches[pos].start():
                 raise ValueError('minus must precede a literal')
             token = '-' + tokens[pos]
             pos += 1
@@ -111,10 +112,10 @@ def build_splits(rows: list[dict], heldout_families: tuple[str, ...]) -> dict[st
         if not isinstance(row, dict) or any(not isinstance(row.get(k), str) or not row[k] for k in ('id', 'family', 'expr')):
             raise ValueError('invalid row')
         prompt = row.get('prompt')
-        if not isinstance(prompt, list) or not prompt or any(not isinstance(m, dict) or not isinstance(m.get('role'), str) or not isinstance(m.get('content'), str) for m in prompt):
+        if not isinstance(prompt, list) or any(not isinstance(m, dict) or not isinstance(m.get('role'), str) or not isinstance(m.get('content'), str) for m in prompt):
             raise ValueError('invalid prompt')
         split = row.get('split')
-        if split not in priority or (row['family'] not in heldout_families and split == 'heldout'):
+        if not isinstance(split, str) or split not in priority or (row['family'] not in heldout_families and split == 'heldout'):
             raise ValueError('invalid split')
         try:
             fingerprint = expr_fingerprint(row['expr'])
