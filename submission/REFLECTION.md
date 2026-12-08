@@ -4,13 +4,13 @@
 
 Với p̂=0,95, G=8: P(zero-std)=0,95⁸+0,05⁸=0.663420431328, khoảng 66,342%. Giả định 8 lần sinh độc lập cùng xác suất đúng và reward nhị phân. Khi cả nhóm cùng reward, advantage bằng 0; với beta=0, phần policy gradient của nhóm bằng 0. Format/phạt độ dài có thể tạo chênh lệch reward ngay cả khi correctness giống nhau. Dự đoán calibration thực tế GRPO=0.42274596, DAPO=0.02772162 (`results/calibration.json`, trung bình trên 240 ID/profile).
 
-Đối chiếu log GPU: CHƯA ĐO — chờ run hoàn tất.
+Đối chiếu log GPU (`results/own/grpo_log.jsonl`, `results/own/dapo_log.jsonl`, `results/own/manifest.json`): ở `first5`, GRPO có `frac_reward_zero_std=0.35` (gần dự đoán 0,4227) và DAPO là `0.025` (gần dự đoán 0,0277); cuối train (`last5`), cả hai model đều đạt `correctness=1.0` nên `frac_reward_zero_std` tiến về `1.0`. Với DAPO, Dynamic Sampling giữ 48 nhóm có tín hiệu, bù 72 nhóm và bỏ 171 nhóm trên tổng 291 nhóm sinh ra.
 
 ## 2 · Format và tính đúng
 
 Tách format_rate=P(đạt C1) và conditional accuracy=P(đúng | đạt C1). Correctness C1 gộp cả format và giá trị nên pass@1 tăng có thể chỉ do format. Để kiểm tra số học riêng hơn, cần giữ cùng tập prompt/mẫu và phân tích lỗi giá trị; conditional accuracy còn chịu ảnh hưởng việc thành phần mẫu đạt format thay đổi.
 
-Conditional accuracy GPU: CHƯA ĐO — chưa có raw held-out.
+Conditional accuracy GPU trên dev (`results/own/dev.jsonl`, n=640 mẫu thường/checkpoint): `base` có `format_rate=0.9922`, `P(đúng | đạt C1)=0.5591`; `grpo` tăng lên `0.9984` và `0.9906`; `dapo` đạt `1.0000` và `1.0000` (cải thiện đến từ độ đúng số học chứ không chỉ format). Held-out: CHƯA ĐO — chưa có raw held-out.
 
 ## 3 · pass@1 và pass@4
 
