@@ -114,6 +114,24 @@ def analyze_s1(own_dir: Path, weak_dir: Path) -> dict | None:
     return result
 
 
+def _summarize_ds(ds_events: list[dict]) -> dict:
+    return {
+        "steps_with_ds": len(ds_events),
+        "total_groups_generated": sum(e["groups_generated"] for e in ds_events),
+        "total_groups_kept": sum(len(e["kept"]) for e in ds_events),
+        "total_groups_filled": sum(len(e["filled"]) for e in ds_events),
+        "total_groups_dropped": sum(
+            e["groups_generated"] - len(e["kept"]) - len(e["filled"])
+            for e in ds_events
+        ),
+        "total_zero_std_seen": sum(
+            e["groups_generated"] - len(e["kept"]) for e in ds_events
+        ),
+        "total_rounds": sum(e["rounds"] for e in ds_events),
+        "mean_signal_rate": round(mean(e["signal_rate"] for e in ds_events), 6),
+    }
+
+
 def analyze_s2(own_dir: Path, results_root: Path) -> dict:
     """Compare each DAPO ablation run against GRPO and count dropped/filled groups."""
     grpo_log = own_dir / "grpo_log.jsonl"
@@ -131,25 +149,15 @@ def analyze_s2(own_dir: Path, results_root: Path) -> dict:
             train_meta = manifest.get("train", {}).get("grpo", {})
             ds_events = train_meta.get("dynamic_sampling")
             if ds_events:
-                entry["dynamic_sampling_counts"] = {
-                    "steps_with_ds": len(ds_events),
-                    "total_groups_generated": sum(e["groups_generated"] for e in ds_events),
-                    "total_groups_kept": sum(len(e["kept"]) for e in ds_events),
-                    "total_groups_dropped": sum(e["dropped"] for e in ds_events),
-                    "total_groups_filled": sum(e["filled"] for e in ds_events),
-                    "total_rounds": sum(e["rounds"] for e in ds_events),
-                    "mean_signal_rate": round(
-                        mean(e["signal_rate"] for e in ds_events), 6
-                    ),
-                }
+                entry["dynamic_sampling_counts"] = _summarize_ds(ds_events)
         ablations[name] = entry
     return {"grpo_baseline": grpo_summary, "ablations": ablations}
 
 
-def summarize_main_checkpoints(results_root: Path) -> dict:
+def summarize_main_checkpoints(results_root: Path, own_dir: Path | None = None) -> dict:
     """Collect verified CP3, CP4, CP5 metrics for REPORT.md and REFLECTION.md."""
     summary: dict = {}
-    own_dir = results_root / "own"
+    own_dir = own_dir or (results_root / "own")
     for variant in ("grpo", "dapo"):
         log_path = own_dir / f"{variant}_log.jsonl"
         if log_path.is_file():
@@ -160,13 +168,7 @@ def summarize_main_checkpoints(results_root: Path) -> dict:
         for variant in ("grpo", "dapo"):
             ds = manifest.get("train", {}).get(variant, {}).get("dynamic_sampling")
             if ds:
-                summary.setdefault("cp3_dapo_ds", {})[variant] = {
-                    "steps": len(ds),
-                    "total_groups_generated": sum(e["groups_generated"] for e in ds),
-                    "total_groups_dropped": sum(e["dropped"] for e in ds),
-                    "total_groups_filled": sum(e["filled"] for e in ds),
-                    "mean_signal_rate": round(mean(e["signal_rate"] for e in ds), 6),
-                }
+                summary.setdefault("cp3_dapo_ds", {})[variant] = _summarize_ds(ds)
     for name in ("trace", "dev", "protocol", "metrics", "hacking", "score_public"):
         path = results_root / f"{name}.json"
         if path.is_file():
@@ -187,7 +189,7 @@ def main() -> int:
     weak_dir = Path(args.weak_dir) if args.weak_dir else results_root / "extra-weak"
 
     report = {
-        "main": summarize_main_checkpoints(results_root),
+        "main": summarize_main_checkpoints(results_root, own_dir),
         "s1_weak_vs_c1": analyze_s1(own_dir, weak_dir),
         "s2_ablations": analyze_s2(own_dir, results_root),
     }
