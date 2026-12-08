@@ -51,3 +51,11 @@ def test_weak_positive_strict_negative(text, answer, truncated):
     except NotImplementedError as error:
         pytest.fail(f"Hoàn thành verifier C1 trước khi chạy negative case. {error}", pytrace=False)
     assert score == 0.0, "Verifier chặt phải loại ca khai thác."
+
+
+def test_zero_width_exploit_and_valid_control():
+    """Reproduce the new exploit while preserving a valid arithmetic response."""
+    valid = "Tính 7 + 5.\nĐáp số: 12"
+    assert verify_final_line(valid, "12") == 1.0
+    assert weak_verifier(NEW_EXPLOIT["text"], "12") == 1.0
+    assert verify_final_line(valid + "\u200b", "12") == 0.0

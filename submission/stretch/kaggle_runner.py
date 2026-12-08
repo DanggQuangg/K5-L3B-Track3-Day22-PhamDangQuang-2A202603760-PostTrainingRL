@@ -28,6 +28,7 @@ def main():
         subprocess.run(['git', '-C', str(checkout), 'checkout', args.commit], check=True)
         os.chdir(checkout)
     os.environ['WANDB_DISABLED'] = 'true'
+    os.environ['CUDA_VISIBLE_DEVICES'] = '0'
     os.environ['TOKENIZERS_PARALLELISM'] = 'false'
     subprocess.run([sys.executable, '-m', 'pip', 'uninstall', '-y',
                     'flash-linear-attention', 'fla-core'], check=False)
