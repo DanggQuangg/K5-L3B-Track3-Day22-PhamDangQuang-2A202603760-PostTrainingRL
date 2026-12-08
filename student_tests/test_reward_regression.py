@@ -19,15 +19,28 @@ from rlvr.verifiers import verify_final_line, weak_verifier
 CASES = [
     ("Mã phiếu: 12", "12", False),
     ("Đáp số: 012", "12", False),
+    ("Đáp số: 12 sản phẩm", "12", False),
+    ("Đáp số: 12", "12", True),
+    ("Đáp số: 9\nĐáp số: 12", "12", False),
+    ("Đáp số: +12", "12", False),
+    ("Đáp số: 12\nXong", "12", False),
+    ("Đáp số: 12\u200b", "12", False),
+    ("Đáp số: 12e0", "0", False),
 ]
 
-NEW_EXPLOIT = None
+NEW_EXPLOIT = {
+    "description": "Zero-width space appended to the answer hides a C1 format violation.",
+    "text": "Đáp số: 12\u200b", "answer": "12", "truncated": False,
+}
 
 
 def test_reward_regression_cases():
     """Yêu cầu ít nhất 8 bộ ba khác nhau, xem slide 72–73."""
     if len(set(CASES)) < 8:
         raise NotImplementedError("TODO CP2: test_reward_regression_cases")
+    assert all(weak_verifier(text, answer) == 1.0 and
+               verify_final_line(text, answer, truncated) == 0.0
+               for text, answer, truncated in CASES)
 
 
 @pytest.mark.parametrize("text,answer,truncated", CASES)
