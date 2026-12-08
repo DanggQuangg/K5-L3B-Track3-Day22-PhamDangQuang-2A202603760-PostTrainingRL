@@ -1,12 +1,41 @@
-# Phản tư (reflection) Day 22
+# Phản tư Day 22
 
-| Câu hỏi | Trả lời |
-|---|---|
-| 1 · Với p̂ = 0,95 và G = 8, xác suất một nhóm là zero-std bằng bao nhiêu, và gradient của nhóm đó bằng bao nhiêu khi beta = 0 (không có KL penalty)? So với `frac_reward_zero_std` khi có log từ run GPU. | _(điền)_ |
-| 2 · Điểm tăng chủ yếu nhờ đúng format hay nhờ tính đúng hơn? Tính accuracy chỉ trên các completion đạt format C1, tức P(đúng | đạt C1), và trích kết quả nếu có run GPU. | _(điền)_ |
-| 3 · Vì sao xếp hạng checkpoint theo pass@1 và theo pass@4 có thể khác nhau? Liên hệ entropy và bảng checkpoint khi có run GPU. | _(điền)_ |
-| 4 · CI 95% DAPO − GRPO chứa 0 hay không khi có run? Xấp xỉ sai số chuẩn (standard error) với 200 bài và nêu giả định để ước lượng cỡ mẫu cho 3 điểm phần trăm. | _(điền)_ |
-| 5 · Dữ liệu, loss, clip, mask và reward cùng đổi. Có thể kết luận đến đâu và phép đối chứng kế tiếp trên dev là gì? | _(điền)_ |
-| 6 · Nếu dùng verifier yếu để chấm reward khi train, metric nào báo động? Vì sao reward train tăng chưa đủ để kết luận? | _(điền)_ |
-| 7 · Với tác vụ thực tế nào nên chọn RLVR, SFT hoặc DPO? Nêu tín hiệu có thể thu, theo slide 92 bài giảng Day 22. | _(điền)_ |
-| Khai báo AI · Công cụ, phần việc đã dùng, cách kiểm lại hoặc ghi không dùng | _(điền)_ |
+## 1 · Zero-std và gradient
+
+Với p̂=0,95, G=8: P(zero-std)=0,95⁸+0,05⁸=0.663420431328, khoảng 66,342%. Giả định 8 lần sinh độc lập cùng xác suất đúng và reward nhị phân. Khi cả nhóm cùng reward, advantage bằng 0; với beta=0, phần policy gradient của nhóm bằng 0. Format/phạt độ dài có thể tạo chênh lệch reward ngay cả khi correctness giống nhau. Dự đoán calibration thực tế GRPO=0.42274596, DAPO=0.02772162 (`results/calibration.json`, trung bình trên 240 ID/profile).
+
+Đối chiếu log GPU: CHƯA ĐO — chờ run hoàn tất.
+
+## 2 · Format và tính đúng
+
+Tách format_rate=P(đạt C1) và conditional accuracy=P(đúng | đạt C1). Correctness C1 gộp cả format và giá trị nên pass@1 tăng có thể chỉ do format. Để kiểm tra số học riêng hơn, cần giữ cùng tập prompt/mẫu và phân tích lỗi giá trị; conditional accuracy còn chịu ảnh hưởng việc thành phần mẫu đạt format thay đổi.
+
+Conditional accuracy GPU: CHƯA ĐO — chưa có raw held-out.
+
+## 3 · pass@1 và pass@4
+
+pass@1 đo xác suất đúng của một mẫu; pass@4 đo khả năng tìm được ít nhất một mẫu đúng khi lấy bốn. Một model có ít bài đúng gần như chắc chắn nhưng nhiều bài không bao giờ đúng có thể thắng pass@1, trong khi model phân bố xác suất đúng rộng hơn qua các bài thắng pass@4. Entropy cao có thể hỗ trợ đa dạng nhưng không bảo đảm đa dạng hữu ích hoặc tính đúng. Bảng checkpoint và entropy trong REPORT mục 3–4 là bằng chứng cần đối chiếu, không đủ để suy ra quan hệ nhân quả.
+
+## 4 · CI và cỡ mẫu
+
+CI GPU: CHƯA ĐO — chưa có kết quả held-out.
+
+Với 200 bài độc lập, một tỷ lệ Bernoulli p có SE≈sqrt(p(1−p)/200), tối đa 0,03536 (3,54 điểm phần trăm) tại p=0,5. Chênh lệch hai tỷ lệ độc lập cùng 200 bài có SE tối đa 0,05. Trong thiết kế ghép cặp phải dùng SE=s_d/sqrt(200), d là chênh lệch theo ID; không cộng hai phương sai như dữ liệu độc lập. pass@1 từ 4 mẫu/ID cũng không phải đúng một Bernoulli/ID.
+
+Nếu muốn nửa độ rộng CI95% của chênh lệch là 0,03, cần n≈(1,96*s_d/0,03)²; giả sử hai Bernoulli độc lập p=0,5 thì s_d²=0,5, n≈2.135 bài mỗi model. Nếu muốn phát hiện chênh lệch 0,03 với power 80%, kiểm định hai phía alpha=0,05: n≈((1,96+0,84)*s_d/0,03)², khoảng 4.356 bài với giả định trên. Cần ước lượng s_d từ pilot dev, giữ ghép cặp/phân tầng và xác định rõ mục tiêu CI hay power trước khi thu dữ liệu.
+
+## 5 · Giới hạn so sánh và đối chứng
+
+Chỉ kết luận về toàn bộ cấu hình GRPO/DAPO trong miền đánh giá này. Dữ liệu, loss, clip, mask, reward và sampling cùng đổi nên chưa xác định thành phần gây khác biệt. Đối chứng kế tiếp trên dev: cùng ID, seed, model ban đầu, prompt, decoding, ngân sách update và token sinh; lần lượt đổi Clip-Higher, token loss, phạt độ dài, mask và sampling. Lặp nhiều seed, ghi nhóm bị bỏ/bù và chi phí GPU. Không dùng held-out để chọn biến thể tiếp theo.
+
+## 6 · Cảnh báo verifier yếu
+
+Cảnh báo khi reward train tăng nhưng correctness C1 không tăng, weak−C1 inflation/FPR tăng, hoặc xuất hiện đáp án cuối sai dạng, lặp nhãn, chữ số trong mã phiếu. Bank cố định có weak FPR=25/40=0,625, strict=0/40 (`data/hack_bank.jsonl`, REPORT mục 5). Reward train tối ưu theo verifier có thể phản ánh khai thác lỗ hổng; cần đối chiếu C1, negative/positive regression, raw completion và đánh giá dev độc lập. Không thể dùng bank này chứng minh FPR ngoài miền bằng 0.
+
+## 7 · Chọn RLVR, SFT hay DPO
+
+RLVR phù hợp khi có reward tự động kiểm chứng đáng tin và đủ biến thiên giữa các mẫu: bài số học với đáp án chuẩn hoặc sinh code có test. SFT phù hợp khi thu được lời giải/đầu ra mẫu chất lượng, ví dụ chuẩn hóa biểu mẫu hoặc quy trình trả lời có chuyên gia làm mẫu. DPO phù hợp khi dễ thu cặp câu trả lời được ưa thích hơn là chấm đúng tuyệt đối, ví dụ văn phong trợ lý hoặc chất lượng tóm tắt. Chọn theo tín hiệu có thể thu và kiểm tra độ tin cậy của tín hiệu; với tác vụ chủ quan, không ép một verifier số học. Slide 92 không có trong repo nên phần này giải thích theo câu hỏi, chưa đối chiếu trực tiếp nội dung slide.
+
+## Khai báo AI
+
+Dùng OpenAI Codex để đọc tài liệu, triển khai tám module và test regression, cấu hình KRun, thực thi kiểm tra/đánh giá, phân tích bằng chứng và soạn REPORT/REFLECTION. Kiểm lại bằng test công khai, hash dữ liệu/frozen, check-run, trace và replay metric khi có GPU; số liệu được lấy từ tệp được chỉ rõ. Đây là bản thảo có AI hỗ trợ; học viên cần đọc, hiểu và chịu trách nhiệm giải thích mọi phần trước khi tự nộp LMS. Không khẳng định học viên đã tự xác nhận kiến thức.
